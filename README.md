@@ -12,6 +12,23 @@ you: highlight + comment ──► Send all ──► agent: edits the source, r
 
 It works with any document that builds to a PDF: LaTeX, Markdown with Pandoc, Typst, Word exports.
 
+![Two comments on a PDF, with the comment list beside it](docs/2-comments.png)
+
+## A review round
+
+1. **Highlight text and comment.** Type it, or click 🎤 Speak to dictate.
+
+   ![Writing a comment on a highlighted sentence](docs/1-comment.png)
+
+2. **Send all.** The page locks while your agent works, and "Take them back" undoes the send.
+
+   ![The page after sending, waiting for the agent](docs/3-sent.png)
+
+3. **The agent edits the source and rebuilds the PDF.** The page reloads with the changes and an empty
+   comment list, ready for the next round.
+
+   ![The PDF reloaded with both comments applied](docs/4-updated.png)
+
 ## Use it with an agent
 
 `SKILL.md` tells an agent how to run a review round. For Claude Code:
