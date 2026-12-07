@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pair writing</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/web/pdf_viewer.css">
+<style>
+  :root { --side: 360px; --accent: #d97706; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 -apple-system, system-ui, sans-serif; background: #e5e5e5; color: #1f1f1f; }
+  #viewer { position: fixed; inset: 0 var(--side) 0 0; overflow: auto; overscroll-behavior: contain; }
+  #pages { position: relative; width: max-content; min-width: 100%; padding: 20px; }
+  .page { position: relative; margin: 0 auto 20px; background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,.25); }
+  .page canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .page .textLayer { z-index: 1; }
+  .page canvas.detail { right: auto; bottom: auto; }
+  .textLayer ::selection { background: rgba(37, 99, 235, .35); }
+  ::highlight(cmt) { background-color: rgba(250, 204, 21, .55); }
+  ::highlight(cmt-active) { background-color: rgba(249, 115, 22, .7); }
+  #side { position: fixed; top: 0; right: 0; bottom: 0; width: var(--side); background: #fafafa;
+          border-left: 1px solid #d4d4d4; display: flex; flex-direction: column; }
+  #side header { padding: 14px 16px 10px; border-bottom: 1px solid #e5e5e5; }
+  #side h1 { font-size: 15px; margin: 0 0 4px; }
+  #status { font-size: 12px; color: #666; }
+  #zoom { display: flex; gap: 6px; align-items: center; margin-top: 8px; font-size: 12px; }
+  #zoom button { padding: 3px 9px; border: 1px solid #ccc; border-radius: 6px; background: #fff; cursor: pointer; font: 600 13px system-ui; }
+  #zoomPct { min-width: 44px; text-align: center; color: #444; }
+  #list { flex: 1; overflow-y: auto; padding: 10px 12px; }
+  .card { background: #fff; border: 1px solid #e0e0e0; border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; cursor: pointer; }
+  .card:hover, .card.active { border-color: var(--accent); }
+  .quote { font-size: 12px; color: #555; border-left: 3px solid #facc15; padding-left: 8px; margin-bottom: 6px;
+           max-height: 4.4em; overflow: hidden; }
+  .card .meta { font-size: 11px; color: #999; display: flex; justify-content: space-between; margin-top: 6px; }
+  .card textarea { width: 100%; }
+  .del { color: #b91c1c; background: none; border: none; cursor: pointer; font-size: 11px; padding: 0; }
+  textarea { font: inherit; border: 1px solid #ccc; border-radius: 6px; padding: 6px 8px; resize: vertical; min-height: 64px; }
+  footer { padding: 12px 16px; border-top: 1px solid #e5e5e5; }
+  button.primary { width: 100%; padding: 10px; font: 600 14px system-ui; color: #fff; background: var(--accent);
+                   border: none; border-radius: 8px; cursor: pointer; }
+  button.primary:disabled { background: #bbb; cursor: default; }
+  #addBtn { position: fixed; display: none; z-index: 10; padding: 5px 10px; font: 600 12px system-ui; color: #fff;
+            background: var(--accent); border: none; border-radius: 6px; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,.25); }
+  #pop { position: fixed; display: none; z-index: 11; width: 320px; background: #fff; border-radius: 10px; padding: 10px;
+         box-shadow: 0 6px 24px rgba(0,0,0,.3); }
+  #pop textarea { width: 100%; min-height: 80px; }
+  #pop .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 6px; font-size: 11px; color: #888; align-items: center; }
+  #pop button { padding: 5px 12px; border-radius: 6px; border: 1px solid #ccc; background: #fff; cursor: pointer; }
+  #pop button.save { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .mic { padding: 5px 10px; border-radius: 6px; border: 1px solid #ccc; background: #fff; cursor: pointer; font-size: 13px; }
+  .mic.on { background: #dc2626; border-color: #dc2626; color: #fff; animation: pulse 1.2s infinite; }
+  @keyframes pulse { 50% { opacity: .6; } }
+  .card .tools { display: flex; gap: 6px; align-items: center; }
+  #lang { font-size: 11px; border: 1px solid #ccc; border-radius: 6px; background: #fff; padding: 2px 4px; }
+  .empty { color: #888; font-size: 13px; padding: 8px 4px; }
+  #banner { display: none; margin: 10px 12px 0; padding: 10px 12px; border-radius: 8px; background: #fef3c7; font-size: 13px; }
+</style>
+</head>
+<body>
+<div id="viewer"></div>
+<aside id="side">
+  <header>
+    <h1 id="docname">Pair writing</h1>
+    <div id="status">Loading…</div>
+    <div id="zoom"><button id="zOut" title="Zoom out (⌘−)">−</button><span id="zoomPct">100%</span><button id="zIn" title="Zoom in (⌘+)">+</button><button id="zFit" title="Fit width (⌘0)">Fit</button><span style="color:#999">or pinch / ⌘-scroll</span></div>
+  </header>
+  <div id="banner"></div>
+  <div id="list"></div>
+  <footer><button class="primary" id="send">Send all</button></footer>
+</aside>
+<button id="addBtn">💬 Comment</button>
+<div id="pop">
+  <div class="quote" id="popQuote"></div>
+  <textarea id="popText" placeholder="Your comment…"></textarea>
+  <div class="row"><button class="mic" id="popMic" title="Dictate (⌘⇧D)">🎤 Speak</button><select id="lang" title="Dictation language"><option value="en-US">EN</option><option value="fr-CA">FR</option></select><span style="flex:1"></span><span>⌘↵ to save</span><button id="popCancel">Cancel</button><button class="save" id="popSave">Save</button></div>
+</div>
+
+<script type="module">
+import * as pdfjsLib from 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs';
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+
+const $ = (id) => document.getElementById(id);
+const viewer = $('viewer');
+let zoom = 1;
+let comments = [], knownRev = null, knownPdf = null, submitted = false, pending = null, activeId = null;
+
+// ---------- PDF viewer: load once, lay out pages, draw only the pages on screen ----------
+const pagesEl = document.createElement('div'); pagesEl.id = 'pages'; viewer.appendChild(pagesEl);
+const MIN_ZOOM = 0.5, MAX_ZOOM = 5, MAX_PIXELS = 24e6;  // canvas pixel budget per page (~96 MB)
+let pdfDoc = null, pages = [], fitScale = 1, gesture = null;
+const cssScale = () => fitScale * zoom;
+const clampZoom = (z) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
+
+async function loadPdf() {
+  const anchor = pages.length ? captureAnchor(viewer.clientWidth / 2, viewer.clientHeight / 3) : null;
+  const doc = await pdfjsLib.getDocument({ url: '/doc.pdf?t=' + Date.now() }).promise;
+  const fresh = [];
+  for (let n = 1; n <= doc.numPages; n++) {
+    const page = await doc.getPage(n);
+    const el = document.createElement('div'); el.className = 'page'; el.dataset.page = n;
+    const canvas = document.createElement('canvas');
+    const tl = document.createElement('div'); tl.className = 'textLayer';
+    el.append(canvas, tl);
+    fresh.push({ n, page, base: page.getViewport({ scale: 1 }), el, canvas, tl, text: null, drawn: 0, drawing: 0, task: null, visible: false });
+  }
+  pages.forEach((p) => { p.task?.cancel(); observer.unobserve(p.el); textLayers.delete(p.tl); });
+  pdfDoc?.destroy();
+  pdfDoc = doc; pages = fresh;
+  pagesEl.replaceChildren(...pages.map((p) => p.el));
+  computeFit(); layout();
+  await Promise.all(pages.map(async (p) => {
+    p.text = new pdfjsLib.TextLayer({ textContentSource: p.page.streamTextContent(), container: p.tl, viewport: p.page.getViewport({ scale: cssScale() }) });
+    await p.text.render();
+    const end = document.createElement('div'); end.className = 'endOfContent';
+    p.tl.append(end);
+    textLayers.set(p.tl, end);
+    p.tl.addEventListener('mousedown', () => p.tl.classList.add('selecting'));
+  }));
+  pages.forEach((p) => observer.observe(p.el));
+  if (anchor) restoreAnchor(anchor);
+  paintHighlights();
+}
+
+function computeFit() {
+  if (pages.length) fitScale = Math.min(viewer.clientWidth - 40, 1000) / pages[0].base.width;
+}
+
+// Size every page for the current zoom. Cheap: no drawing. The old canvas stretches until redrawn.
+function layout() {
+  const s = cssScale();
+  for (const p of pages) {
+    p.el.style.width = p.base.width * s + 'px';
+    p.el.style.height = p.base.height * s + 'px';
+    p.el.style.setProperty('--scale-factor', s);
+    p.el.style.setProperty('--total-scale-factor', s);
+    p.text?.update({ viewport: p.page.getViewport({ scale: s }) });
+  }
+  $('zoomPct').textContent = Math.round(zoom * 100) + '%';
+}
+
+// A point the user is looking at: which page, and where on it (as fractions), plus where it is on screen.
+function captureAnchor(cx, cy) {
+  const vr = viewer.getBoundingClientRect(), x = vr.left + cx, y = vr.top + cy;
+  let best = null, bestD = Infinity;
+  pages.forEach((p, i) => {
+    const r = p.el.getBoundingClientRect();
+    const d = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
+    if (d < bestD) { bestD = d; best = { i, fx: (x - r.left) / r.width, fy: (y - r.top) / r.height, cx, cy }; }
+  });
+  return best;
+}
+function restoreAnchor(a) {
+  const p = pages[Math.min(a.i, pages.length - 1)];
+  if (!p) return;
+  viewer.scrollLeft = pagesEl.offsetLeft + p.el.offsetLeft + a.fx * p.el.offsetWidth - a.cx;
+  viewer.scrollTop = pagesEl.offsetTop + p.el.offsetTop + a.fy * p.el.offsetHeight - a.cy;
+}
+
+const observer = new IntersectionObserver((entries) => {
+  for (const e of entries) { const p = pages.find((q) => q.el === e.target); if (p) p.visible = e.isIntersecting; }
+  scheduleDraw();
+}, { root: viewer, rootMargin: '800px 400px' });
+
+let drawQueued = false;
+function scheduleDraw() {
+  if (drawQueued) return;
+  drawQueued = true;
+  requestAnimationFrame(() => {
+    drawQueued = false;
+    if (!gesture) pages.forEach((p) => (p.visible ? (drawDetail(p), drawPage(p)) : freePage(p)));
+  });
+}
+
+// Draw sharp at the current zoom into an offscreen canvas, then swap it in (no blank flash).
+async function drawPage(p) {
+  const s = cssScale();
+  if (p.drawn === s || p.drawing === s) return;
+  p.task?.cancel();
+  p.drawing = s;
+  const vp = p.page.getViewport({ scale: s });
+  const k = baseK(p, s);
+  const off = document.createElement('canvas');
+  off.width = Math.floor(vp.width * k); off.height = Math.floor(vp.height * k);
+  const task = (p.task = p.page.render({ canvasContext: off.getContext('2d'), viewport: vp, transform: [k, 0, 0, k, 0, 0] }));
+  try { await task.promise; } catch { return; }
+  if (p.task !== task) return;
+  p.canvas.replaceWith(off); p.canvas = off; p.drawn = s; p.drawing = 0; p.task = null;
+}
+function freePage(p) {
+  dropDetail(p);
+  if (!p.drawn && !p.task) return;
+  p.task?.cancel(); p.task = null; p.drawing = 0; p.drawn = 0;
+  p.canvas.width = p.canvas.height = 0;
+}
+
+// Device pixels per CSS pixel the whole-page canvas gets at scale s (capped by the memory budget).
+function baseK(p, s) {
+  const k = window.devicePixelRatio || 1, px = p.base.width * p.base.height * s * s * k * k;
+  return px > MAX_PIXELS ? k * Math.sqrt(MAX_PIXELS / px) : k;
+}
+
+// At high zoom the whole-page canvas is capped and slightly soft, so a second canvas redraws just the
+// visible area (plus a margin) at full screen resolution on top of it.
+function visibleRect(p) {
+  const vr = viewer.getBoundingClientRect(), r = p.el.getBoundingClientRect();
+  const x0 = Math.max(0, vr.left - r.left), y0 = Math.max(0, vr.top - r.top);
+  const x1 = Math.min(r.width, vr.right - r.left), y1 = Math.min(r.height, vr.bottom - r.top);
+  return x1 > x0 && y1 > y0 ? { x0, y0, x1, y1, W: r.width, H: r.height } : null;
+}
+async function drawDetail(p) {
+  const s = cssScale(), dpr = window.devicePixelRatio || 1;
+  if (gesture || baseK(p, s) >= dpr * 0.99) return dropDetail(p);
+  const v = visibleRect(p);
+  if (!v) return dropDetail(p);
+  const d = p.detail;
+  if (d && d.s === s && v.x0 >= d.x0 && v.y0 >= d.y0 && v.x1 <= d.x1 && v.y1 <= d.y1) return;
+  if (p.detailTask && p.detailWant?.s === s && v.x0 >= p.detailWant.x0 && v.y0 >= p.detailWant.y0 && v.x1 <= p.detailWant.x1 && v.y1 <= p.detailWant.y1) return;
+  const M = 400;
+  const x0 = Math.max(0, v.x0 - M), y0 = Math.max(0, v.y0 - M), x1 = Math.min(v.W, v.x1 + M), y1 = Math.min(v.H, v.y1 + M);
+  const c = document.createElement('canvas'); c.className = 'detail';
+  c.width = Math.ceil((x1 - x0) * dpr); c.height = Math.ceil((y1 - y0) * dpr);
+  Object.assign(c.style, { left: x0 + 'px', top: y0 + 'px', width: (x1 - x0) + 'px', height: (y1 - y0) + 'px' });
+  p.detailTask?.cancel();
+  p.detailWant = { s, x0, y0, x1, y1 };
+  const task = (p.detailTask = p.page.render({ canvasContext: c.getContext('2d'), viewport: p.page.getViewport({ scale: s }),
+                                                transform: [dpr, 0, 0, dpr, -x0 * dpr, -y0 * dpr] }));
+  try { await task.promise; } catch { return; }
+  if (p.detailTask !== task || s !== cssScale() || gesture) return;
+  p.detail?.canvas.remove();
+  p.el.insertBefore(c, p.tl);
+  p.detail = { canvas: c, s, x0, y0, x1, y1 };
+  p.detailTask = null;
+}
+function dropDetail(p) {
+  p.detailTask?.cancel(); p.detailTask = null; p.detailWant = null;
+  p.detail?.canvas.remove(); p.detail = null;
+}
+let scrollTimer;
+viewer.addEventListener('scroll', () => {
+  clearTimeout(scrollTimer);
+  scrollTimer = setTimeout(() => { if (!gesture) pages.forEach((p) => p.visible && drawDetail(p)); }, 60);
+}, { passive: true });
+
+// ---------- stable text selection (same technique as PDF.js's own viewer) ----------
+// Without this, dragging past the end of a line or into a gap makes the browser extend the selection to
+// whatever text comes next in the DOM, often half the page. An invisible "endOfContent" block is moved
+// right after the selection's moving end, so the browser always has a nearby place to stop.
+const textLayers = new Map();  // textLayer div -> its endOfContent div
+// Starting a drag inside already-selected text should start a new selection, not drag the text away.
+document.addEventListener('dragstart', (e) => { if (viewer.contains(e.target)) e.preventDefault(); });
+viewer.addEventListener('mousedown', (e) => {
+  if (e.button === 0 && !e.shiftKey) { getSelection().removeAllRanges(); $('addBtn').style.display = 'none'; }
+}, true);
+{
+  const reset = (end, tl) => { tl.append(end); end.style.width = ''; end.style.height = ''; tl.classList.remove('selecting'); };
+  let pointerDown = false, prevRange = null;
+  document.addEventListener('pointerdown', () => { pointerDown = true; });
+  document.addEventListener('pointerup', () => { pointerDown = false; textLayers.forEach(reset); });
+  window.addEventListener('blur', () => { pointerDown = false; textLayers.forEach(reset); });
+  document.addEventListener('keyup', () => { if (!pointerDown) textLayers.forEach(reset); });
+  document.addEventListener('selectionchange', () => {
+    const sel = document.getSelection();
+    if (!sel.rangeCount) { textLayers.forEach(reset); return; }
+    const active = new Set();
+    for (let i = 0; i < sel.rangeCount; i++) {
+      const r = sel.getRangeAt(i);
+      for (const tl of textLayers.keys()) if (!active.has(tl) && r.intersectsNode(tl)) active.add(tl);
+    }
+    for (const [tl, end] of textLayers) active.has(tl) ? tl.classList.add('selecting') : reset(end, tl);
+    const range = sel.getRangeAt(0);
+    const modifyStart = prevRange && (range.compareBoundaryPoints(Range.END_TO_END, prevRange) === 0 ||
+                                      range.compareBoundaryPoints(Range.START_TO_END, prevRange) === 0);
+    let anchor = modifyStart ? range.startContainer : range.endContainer;
+    if (anchor.nodeType === Node.TEXT_NODE) anchor = anchor.parentNode;
+    const tl = anchor.parentElement?.closest('.textLayer');
+    const end = tl && textLayers.get(tl);
+    if (end && anchor !== end) {
+      end.style.width = tl.style.width; end.style.height = tl.style.height;
+      anchor.parentElement.insertBefore(end, modifyStart ? anchor : anchor.nextSibling);
+    }
+    prevRange = range.cloneRange();
+  });
+}
+
+// ---------- finding a quote again in the text layer (whitespace-insensitive) ----------
+function findRange(pageNum, quote) {
+  const pages = pageNum ? [viewer.querySelector(`.page[data-page="${pageNum}"]`)] : [...viewer.querySelectorAll('.page')];
+  const want = quote.replace(/\s+/g, '');
+  if (!want) return null;
+  for (const p of pages) {
+    if (!p) continue;
+    const map = []; let text = '';
+    const walker = document.createTreeWalker(p.querySelector('.textLayer'), NodeFilter.SHOW_TEXT);
+    for (let node; (node = walker.nextNode());) {
+      const s = node.nodeValue;
+      for (let i = 0; i < s.length; i++) if (!/\s/.test(s[i])) { map.push([node, i]); text += s[i]; }
+    }
+    const at = text.indexOf(want);
+    if (at < 0) continue;
+    const r = new Range();
+    const [sn, so] = map[at], [en, eo] = map[at + want.length - 1];
+    r.setStart(sn, so); r.setEnd(en, eo + 1);
+    return r;
+  }
+  return null;
+}
+
+function paintHighlights() {
+  if (!window.CSS?.highlights) return;
+  const normal = new Highlight(), active = new Highlight();
+  for (const c of comments) {
+    const r = findRange(c.page, c.quote) || findRange(null, c.quote);
+    c.found = !!r;
+    if (r) (c.id === activeId ? active : normal).add(r);
+  }
+  CSS.highlights.set('cmt', normal); CSS.highlights.set('cmt-active', active);
+}
+
+// ---------- comment list ----------
+function renderList() {
+  const list = $('list');
+  list.replaceChildren();
+  if (!comments.length) list.innerHTML = '<div class="empty">Select text in the document, then click 💬 Comment.</div>';
+  comments.forEach((c, i) => {
+    const card = document.createElement('div');
+    card.className = 'card' + (c.id === activeId ? ' active' : '');
+    const q = document.createElement('div'); q.className = 'quote'; q.textContent = c.quote;
+    const t = document.createElement('textarea'); t.value = c.text; t.disabled = submitted;
+    t.addEventListener('input', () => { c.text = t.value; save(); });
+    t.addEventListener('click', (e) => e.stopPropagation());
+    const meta = document.createElement('div'); meta.className = 'meta';
+    meta.innerHTML = `<span>#${i + 1} · page ${c.page}${c.found === false ? ' · text changed' : ''}</span>`;
+    if (!submitted && SR) {
+      const m = document.createElement('button'); m.className = 'mic'; m.textContent = '🎤'; m.title = 'Dictate into this comment';
+      m.style.padding = '1px 6px'; m.style.fontSize = '11px';
+      m.addEventListener('click', (e) => { e.stopPropagation(); dictate(t, m); });
+      meta.appendChild(m);
+    }
+    if (!submitted) {
+      const del = document.createElement('button'); del.className = 'del'; del.textContent = 'Delete';
+      del.addEventListener('click', (e) => { e.stopPropagation(); comments = comments.filter((x) => x !== c); save(); renderList(); paintHighlights(); });
+      meta.appendChild(del);
+    }
+    card.append(q, t, meta);
+    card.addEventListener('click', () => {
+      activeId = c.id; renderList(); paintHighlights();
+      const r = findRange(c.page, c.quote) || findRange(null, c.quote);
+      const el = r?.startContainer.parentElement || viewer.querySelector(`.page[data-page="${c.page}"]`);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+    list.appendChild(card);
+  });
+  $('send').disabled = submitted || !comments.length;
+  $('send').textContent = submitted ? 'Sent — your agent is updating…' : `Send all (${comments.length})`;
+  const b = $('banner');
+  b.style.display = submitted ? 'block' : 'none';
+  b.innerHTML = submitted ? 'Comments sent. The document reloads here when your agent has applied them. <a href="#" id="undo">Take them back</a>' : '';
+  if (submitted) $('undo').onclick = async (e) => { e.preventDefault(); await fetch('/unsubmit', { method: 'POST' }); poll(); };
+}
+
+let saveTimer;
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    const r = await fetch('/comments', { method: 'PUT', body: JSON.stringify(comments.map(({ found, ...c }) => c)) });
+    knownRev = (await r.json()).rev;
+    $('status').textContent = 'Saved ' + new Date().toLocaleTimeString();
+  }, 300);
+}
+
+// ---------- selecting text and adding a comment ----------
+document.addEventListener('mouseup', (e) => {
+  if (submitted || $('pop').contains(e.target) || e.target === $('addBtn')) return;
+  setTimeout(() => {
+    const sel = window.getSelection();
+    const text = sel?.toString().trim();
+    if (!text || !viewer.contains(sel.anchorNode)) { $('addBtn').style.display = 'none'; return; }
+    const rect = sel.getRangeAt(0).getBoundingClientRect();
+    const pageEl = sel.anchorNode.parentElement.closest('.page');
+    pending = { quote: text.replace(/\s+/g, ' '), page: Number(pageEl?.dataset.page || 0), rect };
+    const b = $('addBtn');
+    b.style.left = Math.min(rect.right, viewer.clientWidth - 100) + 'px';
+    b.style.top = Math.max(8, rect.top - 34) + 'px';
+    b.style.display = 'block';
+  }, 0);
+});
+
+$('addBtn').addEventListener('mousedown', (e) => e.preventDefault());
+$('addBtn').addEventListener('click', () => {
+  $('addBtn').style.display = 'none';
+  const pop = $('pop');
+  $('popQuote').textContent = pending.quote;
+  $('popText').value = '';
+  pop.style.left = Math.min(pending.rect.left, viewer.clientWidth - 340) + 'px';
+  pop.style.top = Math.min(pending.rect.bottom + 8, window.innerHeight - 200) + 'px';
+  pop.style.display = 'block';
+  $('popText').focus();
+});
+
+// ---------- dictation (Chrome's built-in speech recognition) ----------
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, recBtn = null;
+$('lang').value = localStorage.getItem('dictLang') || 'en-US';
+$('lang').addEventListener('change', () => localStorage.setItem('dictLang', $('lang').value));
+function stopDictation() { if (rec) rec.stop(); }
+function dictate(textarea, btn) {
+  if (!SR) { $('status').textContent = 'Dictation needs Chrome'; return; }
+  const same = rec && recBtn === btn;
+  stopDictation();
+  if (same) return;
+  const base = textarea.value.trim() ? textarea.value.replace(/\s*$/, ' ') : '';
+  let finalText = '';
+  const r = new SR();
+  r.lang = $('lang').value; r.continuous = true; r.interimResults = true;
+  r.onresult = (e) => {
+    let interim = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      if (e.results[i].isFinal) finalText += e.results[i][0].transcript;
+      else interim += e.results[i][0].transcript;
+    }
+    textarea.value = base + finalText + interim;
+    textarea.dispatchEvent(new Event('input'));
+  };
+  r.onerror = (e) => { $('status').textContent = 'Mic: ' + e.error; };
+  r.onend = () => { btn.classList.remove('on'); if (rec === r) { rec = null; recBtn = null; } };
+  rec = r; recBtn = btn;
+  btn.classList.add('on');
+  r.start();
+  textarea.focus();
+}
+$('popMic').addEventListener('click', () => dictate($('popText'), $('popMic')));
+if (!SR) $('popMic').style.display = 'none';
+
+function closePop() { stopDictation(); $('pop').style.display = 'none'; pending = null; }
+function savePop() {
+  stopDictation();
+  const text = $('popText').value.trim();
+  if (!text || !pending) return closePop();
+  const c = { id: crypto.randomUUID(), page: pending.page, quote: pending.quote, text };
+  comments.push(c);
+  window.getSelection().removeAllRanges();
+  closePop(); save(); renderList(); paintHighlights();
+}
+$('popCancel').addEventListener('click', closePop);
+$('popSave').addEventListener('click', savePop);
+$('popText').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) savePop();
+  if (e.key === 'Escape') closePop();
+  if (e.key.toLowerCase() === 'd' && e.metaKey && e.shiftKey) { e.preventDefault(); dictate($('popText'), $('popMic')); }
+});
+
+$('send').addEventListener('click', async () => {
+  clearTimeout(saveTimer);
+  const r = await fetch('/comments', { method: 'PUT', body: JSON.stringify(comments.map(({ found, ...c }) => c)) });
+  knownRev = (await r.json()).rev;
+  await fetch('/submit', { method: 'POST' });
+  poll();
+});
+
+// ---------- live sync with the server ----------
+async function poll() {
+  try {
+    const s = await (await fetch('/state')).json();
+    if (s.name && $('docname').textContent !== s.name) { $('docname').textContent = s.name; document.title = `${s.name} · pair writing`; }
+    if (window._pageRev && s.page !== window._pageRev) return location.reload();
+    window._pageRev = s.page;
+    if (s.pdf !== knownPdf) {
+      const first = knownPdf === null;
+      knownPdf = s.pdf;
+      await loadPdf();
+      if (!first) $('status').textContent = 'Document updated ' + new Date().toLocaleTimeString();
+    }
+    let changed = false;
+    if (s.rev !== knownRev) {
+      knownRev = s.rev;
+      comments = await (await fetch('/comments')).json();
+      paintHighlights();
+      changed = true;
+    }
+    if (s.submitted !== submitted) { submitted = s.submitted; changed = true; }
+    if (changed || !$('list').childElementCount) renderList();
+    if ($('status').textContent === 'Loading…') $('status').textContent = 'Select text to comment.';
+  } catch { $('status').textContent = 'Server not reachable'; }
+}
+poll();
+setInterval(poll, 1500);
+// ---------- zoom (PDF only, never the whole page) ----------
+// While zooming, the pages are only scaled on the GPU (instant). When the gesture stops, the layout is
+// resized around the point under the cursor and the visible pages are redrawn sharp.
+function previewZoom(target, cx, cy, animate = false) {
+  target = clampZoom(target);
+  if (!gesture) {
+    const vr = viewer.getBoundingClientRect(), pr = pagesEl.getBoundingClientRect();
+    gesture = { from: zoom, target: zoom, cx, cy };
+    pagesEl.style.transformOrigin = `${vr.left + cx - pr.left}px ${vr.top + cy - pr.top}px`;
+    pagesEl.style.willChange = 'transform';
+    pages.forEach((p) => { p.task?.cancel(); p.detailTask?.cancel(); p.detailTask = null; p.detailWant = null; });
+  }
+  gesture.target = target; gesture.cx = cx; gesture.cy = cy;
+  pagesEl.style.transition = animate ? 'transform 110ms ease-out' : 'none';
+  pagesEl.style.transform = `scale(${target / gesture.from})`;
+  $('zoomPct').textContent = Math.round(target * 100) + '%';
+  clearTimeout(gesture.timer);
+  gesture.timer = setTimeout(commitZoom, animate ? 160 : 140);
+}
+function commitZoom() {
+  const g = gesture;
+  if (!g) return;
+  const a = captureAnchor(g.cx, g.cy);  // measured on the scaled preview, i.e. exactly what is on screen
+  pagesEl.style.transition = 'none'; pagesEl.style.transform = ''; pagesEl.style.willChange = '';
+  pages.forEach((p) => { p.drawing = 0; dropDetail(p); });
+  zoom = g.target;
+  layout();
+  if (a) restoreAnchor(a);
+  gesture = null;
+  scheduleDraw();
+}
+const zoomBy = (f, animate) => previewZoom((gesture?.target ?? zoom) * f, viewer.clientWidth / 2, viewer.clientHeight / 2, animate);
+$('zIn').addEventListener('click', () => zoomBy(1.25, true));
+$('zOut').addEventListener('click', () => zoomBy(1 / 1.25, true));
+$('zFit').addEventListener('click', () => previewZoom(1, viewer.clientWidth / 2, viewer.clientHeight / 2, true));
+// Trackpad pinch arrives as wheel + ctrlKey; ⌘-scroll / ctrl-scroll with a mouse as wheel + modifier.
+window.addEventListener('wheel', (e) => {
+  if (!(e.ctrlKey || e.metaKey)) return;
+  e.preventDefault();
+  if (!viewer.contains(e.target)) return;
+  const dy = Math.max(-30, Math.min(30, e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY));
+  const vr = viewer.getBoundingClientRect();
+  previewZoom((gesture?.target ?? zoom) * Math.exp(-dy * 0.011), e.clientX - vr.left, e.clientY - vr.top);
+}, { passive: false });
+// Safari-style gesture events (harmless in Chrome) so the browser never zooms the whole page.
+['gesturestart', 'gesturechange'].forEach((t) => window.addEventListener(t, (e) => e.preventDefault()));
+window.addEventListener('keydown', (e) => {
+  if (!(e.metaKey || e.ctrlKey)) return;
+  if (e.key === '=' || e.key === '+') { e.preventDefault(); zoomBy(1.25, true); }
+  else if (e.key === '-') { e.preventDefault(); zoomBy(1 / 1.25, true); }
+  else if (e.key === '0') { e.preventDefault(); previewZoom(1, viewer.clientWidth / 2, viewer.clientHeight / 2, true); }
+});
+window.addEventListener('resize', () => {
+  clearTimeout(window._rz);
+  window._rz = setTimeout(() => {
+    const a = captureAnchor(viewer.clientWidth / 2, viewer.clientHeight / 3);
+    pages.forEach(dropDetail); computeFit(); layout(); if (a) restoreAnchor(a); scheduleDraw();
+  }, 150);
+});
+</script>
+</body>
+</html>
